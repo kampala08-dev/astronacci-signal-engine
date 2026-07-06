@@ -39,11 +39,15 @@ def project(
     if len(pivots) < 2:
         return []
 
-    pivot_a = pivots[-2]  # pivot lebih tua
     pivot_b = pivots[-1]  # pivot paling baru
-    span_days = (pivot_b.date - pivot_a.date).days  # T, hari kalender
-    if span_days <= 0:
+    # Pivot A = pivot terakhir yang tanggalnya LEBIH TUA dari B. Bar rentang
+    # lebar bisa menghasilkan pivot H dan L pada tanggal yang sama (span 0,
+    # proyeksi degenerate) — kasus itu dilewati, mundur ke pivot bertanggal
+    # berbeda terdekat.
+    pivot_a = next((p for p in reversed(pivots[:-1]) if p.date < pivot_b.date), None)
+    if pivot_a is None:
         return []
+    span_days = (pivot_b.date - pivot_a.date).days  # T, hari kalender
 
     projections: list[FibProjection] = []
     for ratio in config.FIB_RATIOS:

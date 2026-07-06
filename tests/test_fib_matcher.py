@@ -58,6 +58,16 @@ def test_fibtime_edge_cases() -> None:
     # Span tidak positif (B tidak lebih baru dari A) -> [].
     assert project([pivot_b, pivot_a], date(2026, 7, 6), date(2026, 8, 6)) == []
     assert project([pivot_a, pivot_a], date(2026, 7, 6), date(2026, 8, 6)) == []
+
+    # Dua pivot terakhir SETANGGAL (bar lebar): mundur ke pivot lebih tua
+    # terdekat sebagai A, bukan menghasilkan [].
+    piv_tua = Pivot(date=date(2026, 6, 1), price=100.0, kind="L")
+    piv_h = Pivot(date=date(2026, 7, 3), price=55.0, kind="H")
+    piv_l = Pivot(date=date(2026, 7, 3), price=52.0, kind="L")
+    hasil = project([piv_tua, piv_h, piv_l], date(2026, 7, 6), date(2026, 9, 30))
+    assert hasil, "same-date pair harus fallback ke pivot lebih tua"
+    assert all(p.pivot_a is piv_tua and p.pivot_b is piv_l for p in hasil)
+    assert all(p.span_days == 32 for p in hasil)  # 1 Jun -> 3 Jul
     print("OK test_fibtime_edge_cases")
 
 
