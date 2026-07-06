@@ -1,0 +1,33 @@
+# Config lokal Claude Code (mesin-spesifik)
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+
+# Data besar / bisa dibuat ulang (auto-download atau cache)
+data/prices_cache/
+data/*.bsp
+validation_results.json
+
+# Output besar / regeneratable (yang di-track hanya PDF gabungan + kalender Excel)
+output/charts/
+output/*.zip
+output/README_kirim.txt
+output/analysis_summary_*.json
+# file kalender lama tanpa timestamp (stale, hanya 10 emiten dari build awal)
+output/astronacci_calendar_2026-07-06.xlsx
+
+# Knowledge graph graphify (berisi path mesin lokal, tangensial ke engine)
+graphify-out/
+
+# File lock / temp Excel
+~$*
+
+# OS
+Thumbs.db
+.DS_Store
+desktop.ini

@@ -1,0 +1,9 @@
+# Astronacci Signal Engine — dependencies
+# Install: pip install -r requirements.txt
+yfinance>=1.5
+skyfield>=1.54
+pandas>=2.0
+numpy>=1.24
+openpyxl>=3.1
+matplotlib>=3.8
+mplfinance>=0.12
