@@ -18,8 +18,6 @@ output/charts/
 output/*.zip
 output/README_kirim.txt
 output/analysis_summary_*.json
-# file kalender lama tanpa timestamp (stale, hanya 10 emiten dari build awal)
-output/astronacci_calendar_2026-07-06.xlsx
 
 # Knowledge graph graphify (berisi path mesin lokal, tangensial ke engine)
 graphify-out/
