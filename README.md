@@ -42,7 +42,7 @@ Opsi (berlaku untuk kedua skrip):
 |-|-|-|
 | `--watchlist PATH` | file daftar emiten (satu kode per baris) | `watchlist.txt` |
 | `--horizon N` | rentang proyeksi (hari ke depan) | 31 |
-| `--deviation PCT` | deviasi minimal zigzag pivot (%) | 5.0 |
+| `--deviation PCT` | deviasi zigzag fixed (%) | **adaptif per emiten**: `clamp(2.5 × median range harian %, 5%, 12%)` — IHSG/big bank ~5%, saham volatil ~10-12% |
 
 Refresh disarankan **mingguan**: bagian astrologi pasti, tapi proyeksi
 Fibonacci berubah kalau swing point baru terbentuk.
@@ -61,10 +61,11 @@ tanggal kemungkinan reversal.
 ## Watchlist
 
 `watchlist.txt` berisi kode emiten (tanpa `.JK`, otomatis ditambahkan).
-IHSG (`^JKSE`) selalu ikut otomatis. Saat ini berisi **249 emiten** watchlist
-bandarmology. Setelah menambah emiten baru, jalankan dulu
-`python test_yfinance_idx.py watchlist.txt` untuk memvalidasi ketersediaan
-datanya (langkah wajib PRD section 7).
+IHSG (`^JKSE`) selalu ikut otomatis. Saat ini berisi **255 emiten** watchlist
+bandarmology + big bank (BBCA, BMRI, BBRI, BBNI, BNLI, MEGA). Setelah
+menambah emiten baru, jalankan dulu `python test_yfinance_idx.py
+watchlist.txt` untuk memvalidasi ketersediaan datanya (langkah wajib PRD
+section 7).
 
 ## Struktur
 

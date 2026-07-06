@@ -11,10 +11,34 @@ Hasilnya list ``Pivot`` terurut tanggal dengan kind berselang-seling H/L.
 
 from math import isnan
 
+import numpy as np
 import pandas as pd
 
 from astronacci import config
 from astronacci.models import Pivot
+
+
+def adaptive_deviation(
+    df: pd.DataFrame,
+    k: float = config.ZIGZAG_ADAPTIVE_K,
+    min_pct: float = config.ZIGZAG_DEVIATION_MIN,
+    max_pct: float = config.ZIGZAG_DEVIATION_MAX,
+) -> float:
+    """Deviasi zigzag adaptif dari volatilitas harian emiten.
+
+    deviasi = clamp(k x median((High-Low)/Close x 100), min_pct, max_pct)
+
+    Indeks/saham tenang otomatis dapat deviasi kecil (sensitif), saham
+    hiper-volatil dapat deviasi besar (bebas derau). Emiten illikuid yang
+    range hariannya nol jatuh ke min_pct.
+    """
+    if df is None or df.empty:
+        return min_pct
+    rng = ((df["High"] - df["Low"]) / df["Close"] * 100.0).dropna()
+    if rng.empty:
+        return min_pct
+    med = float(np.median(rng.to_numpy()))
+    return round(min(max(k * med, min_pct), max_pct), 2)
 
 
 def find_pivots(

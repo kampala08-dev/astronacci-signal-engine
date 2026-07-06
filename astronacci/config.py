@@ -10,7 +10,14 @@ WATCHLIST_FILE = PROJECT_DIR / "watchlist.txt"
 # --- Modul harga & swing point (PRD 5.1) ---
 PRICE_PERIOD = "2y"            # riwayat harga yang ditarik dari yfinance
 INDEX_TICKER = "^JKSE"         # IHSG
-ZIGZAG_DEVIATION_PCT = 5.0     # reversal minimal (%) untuk konfirmasi pivot baru
+ZIGZAG_DEVIATION_PCT = 5.0     # reversal minimal (%) — dipakai bila deviasi FIXED
+
+# Deviasi zigzag ADAPTIF per emiten (default CLI): clamp(K x median daily
+# range %, MIN, MAX). Kalibrasi 2026-07-06: IHSG/big bank ~5%, saham volatil
+# (SSIA) ~10-11%, penny/hiper-volatil (ELTY, COIN) kena clamp 12%.
+ZIGZAG_ADAPTIVE_K = 2.5
+ZIGZAG_DEVIATION_MIN = 5.0
+ZIGZAG_DEVIATION_MAX = 12.0
 
 # --- Modul astrology calendar (PRD 5.2) ---
 BODIES = [

@@ -35,7 +35,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     )
     p.add_argument("--watchlist", type=Path, default=config.WATCHLIST_FILE)
     p.add_argument("--horizon", type=int, default=config.HORIZON_DAYS)
-    p.add_argument("--deviation", type=float, default=config.ZIGZAG_DEVIATION_PCT)
+    p.add_argument(
+        "--deviation", type=float, default=None,
+        help="deviasi zigzag fixed (%%); default: ADAPTIF per emiten dari "
+             "volatilitas harian (clamp 5-12%%)",
+    )
     p.add_argument("--workers", type=int, default=8, help="thread unduh paralel")
     p.add_argument("--no-cache", action="store_true", help="abaikan cache harga")
     return p.parse_args(argv)
@@ -75,7 +79,10 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"Emiten dianalisis : {len(tickers)} (termasuk IHSG)")
     print(f"Window proyeksi   : {today.isoformat()} s/d {horizon_end.isoformat()}")
-    print(f"Deviasi zigzag    : {args.deviation}%")
+    dev_label = (f"{args.deviation}% (fixed)" if args.deviation is not None
+                 else "adaptif per emiten (clamp "
+                      f"{config.ZIGZAG_DEVIATION_MIN}-{config.ZIGZAG_DEVIATION_MAX}%)")
+    print(f"Deviasi zigzag    : {dev_label}")
 
     # 1. Kalender astrologi (sekali) dengan buffer toleransi matcher.
     print("Membangun kalender astrologi (Skyfield DE421) ...")
@@ -118,8 +125,11 @@ def main(argv: list[str] | None = None) -> int:
 
             pivots = projections = []
             matches: list[Match] = []
+            deviation = (args.deviation if args.deviation is not None
+                         else zigzag.adaptive_deviation(df))
+            rec["deviation"] = deviation
             if df is not None and not df.empty:
-                pivots = zigzag.find_pivots(df, args.deviation)
+                pivots = zigzag.find_pivots(df, deviation)
                 if q.ok:
                     projections = fibtime.project(pivots, today, horizon_end)
                     matches = matcher.match_events(

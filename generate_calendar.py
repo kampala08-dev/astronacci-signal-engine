@@ -56,8 +56,9 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--deviation",
         type=float,
-        default=config.ZIGZAG_DEVIATION_PCT,
-        help=f"deviasi minimum zigzag, persen (default: {config.ZIGZAG_DEVIATION_PCT})",
+        default=None,
+        help="deviasi minimum zigzag, persen (default: ADAPTIF per emiten "
+             "dari volatilitas harian, clamp 5-12%%)",
     )
     return parser.parse_args(argv)
 
@@ -80,7 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     from astronacci.models import Match, TickerQuality
 
     print(f"Window kalender : {today.isoformat()} s/d {horizon_end.isoformat()}")
-    print(f"Deviasi zigzag  : {args.deviation}%")
+    dev_label = (f"{args.deviation}% (fixed)" if args.deviation is not None
+                 else "adaptif per emiten (clamp 5-12%)")
+    print(f"Deviasi zigzag  : {dev_label}")
     print(f"Watchlist       : {args.watchlist}")
 
     # Kalender astrologi dengan buffer +-2 hari sesuai toleransi matcher,
@@ -113,7 +116,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"[{label}] BELUM tercakup: {q.reason}")
                 continue
 
-            pivots = zigzag.find_pivots(df, args.deviation)
+            deviation = (args.deviation if args.deviation is not None
+                         else zigzag.adaptive_deviation(df))
+            pivots = zigzag.find_pivots(df, deviation)
             projections = fibtime.project(pivots, today, horizon_end)
             matches = matcher.match_events(label, astro_events, projections, today)
             all_matches.extend(matches)

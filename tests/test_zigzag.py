@@ -115,6 +115,36 @@ def test_zigzag_edge_cases() -> None:
     print("OK  test_zigzag_edge_cases")
 
 
+def test_adaptive_deviation() -> None:
+    """Deviasi adaptif: clamp bawah utk volatilitas rendah/nol, clamp atas
+    utk hiper-volatil, dan nilai tengah proporsional k x median range."""
+    from astronacci.zigzag import adaptive_deviation
+
+    # df kosong / range nol -> clamp bawah
+    kosong = pd.DataFrame(columns=["Open", "High", "Low", "Close", "Volume"])
+    assert adaptive_deviation(kosong) == 5.0
+    flat = pd.DataFrame({
+        "Open": [100.0] * 10, "High": [100.0] * 10,
+        "Low": [100.0] * 10, "Close": [100.0] * 10, "Volume": [0] * 10,
+    }, index=pd.date_range("2026-01-01", periods=10))
+    assert adaptive_deviation(flat) == 5.0
+
+    # median range 8% -> k=2.5 x 8 = 20 -> clamp atas 12
+    hi = pd.DataFrame({
+        "Open": [100.0] * 10, "High": [104.0] * 10,
+        "Low": [96.0] * 10, "Close": [100.0] * 10, "Volume": [1] * 10,
+    }, index=pd.date_range("2026-01-01", periods=10))
+    assert adaptive_deviation(hi) == 12.0
+
+    # median range 3% -> 2.5 x 3 = 7.5 (di antara clamp)
+    mid = pd.DataFrame({
+        "Open": [100.0] * 10, "High": [101.5] * 10,
+        "Low": [98.5] * 10, "Close": [100.0] * 10, "Volume": [1] * 10,
+    }, index=pd.date_range("2026-01-01", periods=10))
+    assert adaptive_deviation(mid) == 7.5
+    print("OK  test_adaptive_deviation")
+
+
 def test_load_watchlist() -> None:
     """Parsing watchlist: komentar, baris kosong, upper-case, sufiks .JK,
     dedup, dan entri IHSG/^JKSE dilewati (CLI yang menambahkan IHSG)."""
@@ -168,6 +198,7 @@ if __name__ == "__main__":
     test_zigzag_sintetis_flat()
     test_zigzag_sintetis_high_low()
     test_zigzag_edge_cases()
+    test_adaptive_deviation()
     test_load_watchlist()
     test_jaringan_bbca()
     print("\nSemua smoke test LULUS.")
