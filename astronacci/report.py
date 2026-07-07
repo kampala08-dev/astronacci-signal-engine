@@ -64,12 +64,14 @@ DISCLAIMER_LINES: list[str] = [
     "5. Refresh mingguan disarankan karena swing point terbaru bisa berubah "
     "dan menggeser seluruh proyeksi.",
     "6. Catatan riset (Lampiran A.8 PRD): pada tabel ringkasan akhir paper "
-    "asli (Table 9), hasil moon phase & planet aspect Astronacci JCI tertulis "
-    "'Not significant' meski p-value < 0.05 - kemungkinan typo dokumen asli; "
+    "asli (Table 9 versi Int.J.Econ.Bus.Res. / Table 6 versi Turkish J.), "
+    "hasil moon phase & planet aspect Astronacci JCI tertulis 'Not "
+    "significant' meski p-value < 0.05 - kemungkinan typo dokumen asli; "
     "kalender ini mengacu ke p-value aktual (0.0267 / 0.0146).",
     "7. Kolom 'Orb aktual' berisi deviasi minimum dari sudut exact pada "
     "puncak event: 0.00 berarti aspek melewati titik exact, nilai > 0 "
-    "berarti near-miss (mendekat lalu menjauh, mis. karena retrograde).",
+    "berarti near-miss (mendekat lalu menjauh, mis. karena retrograde). "
+    "Orb +-1 derajat adalah pilihan engine (disertasi tidak menetapkan orb).",
 ]
 
 _LEBAR_MIN = 8

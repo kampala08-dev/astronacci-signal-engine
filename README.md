@@ -115,15 +115,31 @@ output/                hasil kalender Excel
   Fibonacci). Ini **bukan sinyal deterministik** dan **tidak memprediksi
   arah** (bullish/bearish), hanya kemungkinan tanggal reversal.
 - Rumus Fibonacci time projection adalah **rekonstruksi** dari praktik
-  standar industri (Lampiran B PRD), bukan replikasi eksak disertasi.
+  standar industri (Lampiran B PRD), bukan replikasi eksak disertasi. Di
+  disertasi, Fibonacci hanya variabel biner (proyeksi ">3 atau tidak") untuk
+  uji chi-square — tanpa rumus, titik swing, satuan waktu, atau daftar rasio.
+  Metode dua-titik-swing dan rasio 0.618/0.886/1.0/1.13/1.618/2.618 (0.886 &
+  1.13 dari harmonic pattern) adalah pilihan engine, bukan turunan paper.
+- **Orb ±1°** (`config.ORB_DEG`) juga **pilihan engine** — disertasi tidak
+  menetapkan nilai orb untuk deteksi aspek, hanya sudut exact (0/60/90/120/180°).
 - Sekitar **30% kasus** kejadian harga besar terjadi signifikan sebelum/
   sesudah tanggal proyeksi Fibonacci (Babypips/Forexpedia).
-- Pada tabel ringkasan akhir disertasi (Table 9) label hasil moon phase &
-  planet aspect Astronacci JCI tertulis "Not significant" meski p-value
-  < 0.05 — kemungkinan typo dokumen asli; engine ini mengacu ke p-value.
+- Pada tabel ringkasan akhir disertasi (Table 9 di versi Int. J. Economics
+  and Business Research; Table 6 di versi Turkish J. Comp. Math. Edu.) label
+  hasil moon phase & planet aspect Astronacci JCI tertulis "Not significant"
+  meski p-value < 0.05 — kemungkinan typo dokumen asli; engine mengacu ke p-value.
 - Kalender hanya berisi **tanggal**, tanpa harga/PRZ. Cross-check manual
   chart + PRZ harmonic scanner di TradingView tetap wajib.
 - Tidak ada notifikasi otomatis apa pun — murni on-demand.
+
+## Atribusi
+
+"Astronacci" adalah metode dan merek dagang milik **Astronacci International,
+LLC** (Gema Merdeka Goeyardi, pendiri — [astronacci.com](https://www.astronacci.com)).
+Engine ini adalah **implementasi independen** dari metodologi yang
+dipublikasikan di jurnal ilmiah oleh Goeyardi, Imam & Hady (2021), dibuat
+untuk keperluan riset/edukasi pribadi — bukan produk resmi Astronacci
+International dan tidak berafiliasi dengannya.
 
 ## Validasi data (dijalankan 2026-07-06)
 

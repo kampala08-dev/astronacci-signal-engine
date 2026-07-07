@@ -32,7 +32,8 @@ ASPECTS = {   # sudut exact (derajat) -> nama
     120: "trine",
     180: "opposition",
 }
-ORB_DEG = 1.0                  # orb plus minus 1 derajat
+ORB_DEG = 1.0                  # orb plus minus 1 derajat (PILIHAN ENGINE:
+                               # disertasi tidak menetapkan orb, hanya sudut exact)
 TIMEZONE = "Asia/Jakarta"      # tanggal event dikonversi ke tanggal WIB
 EPHEMERIS_FILE = "de421.bsp"   # JPL DE421, cakupan 1899-2053
 
