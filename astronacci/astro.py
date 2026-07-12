@@ -4,8 +4,13 @@ Membangun kalender event astrologi untuk rentang tanggal kalender WIB:
 - Fase bulan (New moon / First quarter / Full moon / Last quarter) via
   skyfield.almanac.
 - Aspek planet geosentris (conjunction/sextile/square/trine/opposition)
-  untuk semua 45 pasangan unik dari 10 benda di config.BODIES, dengan
-  orb maksimum config.ORB_DEG derajat.
+  untuk semua 36 pasangan unik dari 9 planet di config.ASPECT_BODIES
+  (TANPA Moon — 36 x 5 sudut = 180 kemungkinan aspek, persis hitungan
+  disertasi hal. 298), dengan orb maksimum config.ORB_DEG derajat.
+- Deklinasi Bulan: maksimum utara, maksimum selatan, dan persilangan 0
+  derajat ("3 possible moon declination", disertasi hal. 298) — faktor
+  signifikan untuk Gold (52%, p=0.0076), TIDAK untuk JCI; matcher yang
+  memfilter kategori ini per profil pasar.
 
 Ephemeris JPL DE421 dimuat secara lazy (di-download otomatis ke
 config.DATA_DIR saat pertama kali dipakai, ~17MB).
@@ -148,13 +153,27 @@ def _moon_phase_events(start: dt.date, end: dt.date) -> list[AstroEvent]:
     return events
 
 
-def _aspect_events(start: dt.date, end: dt.date) -> list[AstroEvent]:
-    """Deteksi aspek geosentris semua pasangan benda pada [start, end] WIB.
+def _moon_declination_deg(eph, t) -> np.ndarray:
+    """Deklinasi apparent Bulan (derajat) geosentris pada Time `t`.
 
-    Longitude 10 benda dihitung sekali pada grid 1 jam meliputi
-    [start-1, end+1] (UTC), lalu deteksi window |separation - sudut| <= orb
-    dilakukan murni dengan numpy. Tiap window kontigu = satu event dengan
-    waktu puncak (deviasi minimum) yang diperhalus ke presisi menit.
+    Memakai ekuator of-date (epoch="date"), konsisten dengan konvensi
+    of-date pada perhitungan longitude aspek.
+    """
+    pengamat = eph["earth"].at(t)
+    _, dec, _ = pengamat.observe(eph["moon"]).apparent().radec("date")
+    return np.atleast_1d(dec.degrees)
+
+
+def _moon_declination_events(start: dt.date, end: dt.date) -> list[AstroEvent]:
+    """Event deklinasi Bulan pada rentang [start, end] (tanggal WIB).
+
+    Tiga jenis sesuai "3 possible moon declination" (Pesavento via
+    disertasi): maksimum utara, maksimum selatan, dan persilangan 0 derajat
+    (pindah belahan langit, arah dicantumkan di nama). Siklus deklinasi
+    ~27.3 hari -> sekitar 4 event per bulan.
+
+    Deteksi pada grid 1 jam, lalu waktu puncak/persilangan diperhalus ke
+    presisi menit (deklinasi Bulan bergerak <0.3 derajat/jam).
     """
     eph, ts = _load_ephemeris()
     d0 = start - dt.timedelta(days=1)
@@ -162,10 +181,78 @@ def _aspect_events(start: dt.date, end: dt.date) -> list[AstroEvent]:
     n_jam = (d1 - d0).days * 24
     jam = np.arange(n_jam + 1)
     t = ts.utc(d0.year, d0.month, d0.day, jam)
-    lons = _ecliptic_longitudes(eph, t, config.BODIES)
+    dec = _moon_declination_deg(eph, t)
+
+    def _refine(jam_tengah: float, pilih) -> dt.date:
+        """Evaluasi ulang deklinasi pada grid 1 menit +-1 jam, kembalikan
+        tanggal WIB pada indeks pilihan (argmax/argmin/argmin-abs)."""
+        jam_halus = jam_tengah + np.linspace(-1.0, 1.0, 121)
+        t_halus = ts.utc(d0.year, d0.month, d0.day, jam_halus)
+        dec_halus = _moon_declination_deg(eph, t_halus)
+        return t_halus[int(pilih(dec_halus))].astimezone(_WIB).date()
 
     events: list[AstroEvent] = []
-    for b1, b2 in combinations(config.BODIES, 2):
+
+    # Ekstrem lokal: tanda selisih berubah +->- (maks utara) / -->+ (maks
+    # selatan). Grid 1 jam cukup rapat sehingga selisih nol praktis tak ada.
+    tanda = np.sign(np.diff(dec))
+    for i in range(1, len(tanda)):
+        if tanda[i - 1] > 0 and tanda[i] < 0:
+            nama = "Moon max north declination"
+            tanggal = _refine(float(jam[i]), np.argmax)
+        elif tanda[i - 1] < 0 and tanda[i] > 0:
+            nama = "Moon max south declination"
+            tanggal = _refine(float(jam[i]), np.argmin)
+        else:
+            continue
+        if start <= tanggal <= end:
+            events.append(AstroEvent(
+                date=tanggal,
+                category="moon_declination",
+                name=nama,
+                orb=None,
+                bodies=("moon",),
+                is_fast=True,
+            ))
+
+    # Persilangan 0 derajat: tanda deklinasi berubah antar sampel.
+    for i in range(len(dec) - 1):
+        if dec[i] == 0.0 or np.sign(dec[i]) == np.sign(dec[i + 1]):
+            continue
+        arah = "northward" if dec[i + 1] > dec[i] else "southward"
+        tanggal = _refine(float(jam[i]) + 0.5, lambda d: np.argmin(np.abs(d)))
+        if start <= tanggal <= end:
+            events.append(AstroEvent(
+                date=tanggal,
+                category="moon_declination",
+                name=f"Moon declination 0 ({arah})",
+                orb=None,
+                bodies=("moon",),
+                is_fast=True,
+            ))
+
+    return events
+
+
+def _aspect_events(start: dt.date, end: dt.date) -> list[AstroEvent]:
+    """Deteksi aspek geosentris semua pasangan planet pada [start, end] WIB.
+
+    Longitude 9 planet (tanpa Moon, config.ASPECT_BODIES) dihitung sekali
+    pada grid 1 jam meliputi [start-1, end+1] (UTC), lalu deteksi window
+    |separation - sudut| <= orb dilakukan murni dengan numpy. Tiap window
+    kontigu = satu event dengan waktu puncak (deviasi minimum) yang
+    diperhalus ke presisi menit.
+    """
+    eph, ts = _load_ephemeris()
+    d0 = start - dt.timedelta(days=1)
+    d1 = end + dt.timedelta(days=2)  # grid menutup seluruh hari end+1
+    n_jam = (d1 - d0).days * 24
+    jam = np.arange(n_jam + 1)
+    t = ts.utc(d0.year, d0.month, d0.day, jam)
+    lons = _ecliptic_longitudes(eph, t, config.ASPECT_BODIES)
+
+    events: list[AstroEvent] = []
+    for b1, b2 in combinations(config.ASPECT_BODIES, 2):
         sep = _separation(lons[b1], lons[b2])
         for angle, aspect_name in config.ASPECTS.items():
             dev = np.abs(sep - float(angle))
@@ -190,12 +277,18 @@ def _aspect_events(start: dt.date, end: dt.date) -> list[AstroEvent]:
 def build_calendar(start: dt.date, end: dt.date) -> list[AstroEvent]:
     """Bangun kalender astrologi untuk rentang tanggal WIB [start, end] inklusif.
 
-    Menggabungkan event fase bulan dan aspek planet geosentris, tanpa
-    duplikat, terurut berdasarkan (date, category, name).
+    Menggabungkan event fase bulan, deklinasi Bulan, dan aspek planet
+    geosentris, tanpa duplikat, terurut berdasarkan (date, category, name).
+    Kalender memuat SEMUA kategori; pemfilteran kategori signifikan per
+    pasar (IDX vs GOLD) dilakukan matcher lewat config.MARKET_PROFILES.
     """
     if start > end:
         return []
-    events = _moon_phase_events(start, end) + _aspect_events(start, end)
+    events = (
+        _moon_phase_events(start, end)
+        + _moon_declination_events(start, end)
+        + _aspect_events(start, end)
+    )
     unik = list(dict.fromkeys(events))  # buang duplikat identik, jaga urutan
     unik.sort(key=lambda e: (e.date, e.category, e.name))
     return unik
@@ -216,11 +309,17 @@ if __name__ == "__main__":
 
     aspek_moon = [e for e in kalender
                   if e.category == "aspect" and "moon" in e.bodies]
-    print(f"  aspek melibatkan Moon: {len(aspek_moon)}")
+    print(f"  aspek melibatkan Moon: {len(aspek_moon)} (harus 0 — Moon "
+          "dikeluarkan dari deteksi aspek sesuai disertasi)")
 
     print("\nFase bulan:")
     for e in kalender:
         if e.category == "moon_phase":
+            print(f"  {e.date} {e.name}")
+
+    print("\nDeklinasi Bulan (profil GOLD):")
+    for e in kalender:
+        if e.category == "moon_declination":
             print(f"  {e.date} {e.name}")
 
     print("\n15 event pertama:")

@@ -86,15 +86,19 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Deviasi zigzag  : {dev_label}")
     print(f"Watchlist       : {args.watchlist}")
 
-    # Kalender astrologi dengan buffer +-2 hari sesuai toleransi matcher,
+    # Kalender astrologi dengan buffer sebesar toleransi matcher (+-1 hari),
     # supaya event di tepi window tetap bisa match proyeksi di dalam window.
     buffer = timedelta(days=config.MATCH_TOLERANCE_DAYS)
     print("Membangun kalender astrologi ...")
     astro_events = astro.build_calendar(today - buffer, horizon_end + buffer)
     print(f"  {len(astro_events)} event astrologi pada window (termasuk buffer).")
 
-    # IHSG selalu di depan, lalu isi watchlist: list pasangan (label, ticker yfinance).
-    tickers: list[tuple[str, str]] = [("IHSG", config.INDEX_TICKER)]
+    # IHSG + XAUUSD selalu di depan (dua objek riset disertasi: JCI & Gold),
+    # lalu isi watchlist: list pasangan (label, ticker yfinance).
+    tickers: list[tuple[str, str]] = [
+        ("IHSG", config.INDEX_TICKER),
+        ("XAUUSD", config.GOLD_TICKER),
+    ]
     try:
         tickers += data.load_watchlist(args.watchlist)
     except FileNotFoundError:
@@ -119,12 +123,20 @@ def main(argv: list[str] | None = None) -> int:
             deviation = (args.deviation if args.deviation is not None
                          else zigzag.adaptive_deviation(df))
             pivots = zigzag.find_pivots(df, deviation)
-            projections = fibtime.project(pivots, today, horizon_end)
-            matches = matcher.match_events(label, astro_events, projections, today)
+            projections = fibtime.project_multi(pivots, today, horizon_end)
+            clusters = fibtime.find_clusters(projections)
+            kuat = sum(
+                1 for c in clusters
+                if c.n_pairs >= config.CLUSTER_MIN_PAIRS
+            )
+            matches = matcher.match_events(
+                label, astro_events, clusters, today,
+                market=config.market_for(label),
+            )
             all_matches.extend(matches)
             print(
                 f"[{label}] pivot={len(pivots)} proyeksi={len(projections)} "
-                f"match={len(matches)}"
+                f"cluster={len(clusters)} (kuat={kuat}) match={len(matches)}"
             )
         except Exception as exc:  # noqa: BLE001 - dicatat sebagai belum tercakup
             all_quality.append(

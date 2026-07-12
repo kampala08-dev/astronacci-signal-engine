@@ -70,7 +70,11 @@ def main(argv: list[str] | None = None) -> int:
     today = date.today()
     horizon_end = today + timedelta(days=args.horizon)
 
-    tickers: list[tuple[str, str]] = [("IHSG", config.INDEX_TICKER)]
+    # IHSG + XAUUSD selalu di depan (dua objek riset disertasi: JCI & Gold).
+    tickers: list[tuple[str, str]] = [
+        ("IHSG", config.INDEX_TICKER),
+        ("XAUUSD", config.GOLD_TICKER),
+    ]
     try:
         tickers += data.load_watchlist(args.watchlist)
     except FileNotFoundError:
@@ -123,7 +127,7 @@ def main(argv: list[str] | None = None) -> int:
             q = data.assess_quality(label, df if df is not None else _empty())
             all_quality.append(q)
 
-            pivots = projections = []
+            pivots = projections = clusters = []
             matches: list[Match] = []
             deviation = (args.deviation if args.deviation is not None
                          else zigzag.adaptive_deviation(df))
@@ -131,9 +135,11 @@ def main(argv: list[str] | None = None) -> int:
             if df is not None and not df.empty:
                 pivots = zigzag.find_pivots(df, deviation)
                 if q.ok:
-                    projections = fibtime.project(pivots, today, horizon_end)
+                    projections = fibtime.project_multi(pivots, today, horizon_end)
+                    clusters = fibtime.find_clusters(projections)
                     matches = matcher.match_events(
-                        label, astro_events, projections, today
+                        label, astro_events, clusters, today,
+                        market=config.market_for(label),
                     )
                     all_matches.extend(matches)
                 charts.render_signal_chart(
@@ -142,9 +148,14 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 charts.render_placeholder(label, q.reason, chart_path)
 
+            cluster_kuat = sum(
+                1 for c in clusters
+                if c.n_pairs >= config.CLUSTER_MIN_PAIRS
+            )
             rec.update(found=q.found, ok=q.ok, rows=q.rows,
                        latest=q.latest_date.isoformat() if q.latest_date else None,
                        pivots=len(pivots), proyeksi=len(projections),
+                       cluster=len(clusters), cluster_kuat=cluster_kuat,
                        match=len(matches), reason=q.reason)
         except Exception as exc:  # satu ticker error tidak menghentikan run
             all_quality.append(

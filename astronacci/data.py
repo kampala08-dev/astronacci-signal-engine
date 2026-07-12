@@ -44,8 +44,10 @@ def load_watchlist(path: Path | str = config.WATCHLIST_FILE) -> list[tuple[str, 
     - Kode berawalan ``^`` (indeks) atau sudah berakhiran ``.JK`` dipakai
       apa adanya sebagai label maupun simbol.
     - Duplikat dibuang (kemunculan pertama dipertahankan); entri IHSG
-      (``IHSG`` atau ``^JKSE``) juga dilewati karena IHSG TIDAK ditambahkan
-      di sini — CLI yang menambahkan ``("IHSG", config.INDEX_TICKER)``.
+      (``IHSG`` atau ``^JKSE``) dan XAUUSD (``XAUUSD`` atau ``GC=F``)
+      dilewati karena keduanya TIDAK ditambahkan di sini — CLI yang
+      menambahkan ``("IHSG", config.INDEX_TICKER)`` dan
+      ``("XAUUSD", config.GOLD_TICKER)``.
     """
     entries: list[tuple[str, str]] = []
     seen_symbols: set[str] = set()
@@ -56,8 +58,8 @@ def load_watchlist(path: Path | str = config.WATCHLIST_FILE) -> list[tuple[str, 
         if not line:
             continue
         code = line.upper()
-        if code in ("IHSG", config.INDEX_TICKER):
-            continue  # IHSG selalu ditambahkan CLI, hindari dobel
+        if code in ("IHSG", config.INDEX_TICKER, "XAUUSD", config.GOLD_TICKER):
+            continue  # IHSG & XAUUSD selalu ditambahkan CLI, hindari dobel
         if code.startswith("^") or code.endswith(".JK"):
             symbol = code
         else:

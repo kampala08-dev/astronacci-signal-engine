@@ -17,7 +17,7 @@ class Pivot:
 class AstroEvent:
     """Satu kejadian astrologi pada tanggal tertentu (WIB)."""
     date: date
-    category: str              # "moon_phase" atau "aspect"
+    category: str              # "moon_phase", "moon_declination", atau "aspect"
     name: str                  # misal "Full moon", "Moon-Jupiter trine"
     orb: float | None          # selisih derajat dari exact (None untuk moon phase)
     bodies: tuple[str, ...]    # planet yang terlibat, lowercase
@@ -35,16 +35,52 @@ class FibProjection:
 
 
 @dataclass(frozen=True)
+class FibCluster:
+    """Kumpulan proyeksi Fibonacci yang jatuh berdekatan (time cluster).
+
+    Operasionalisasi kriteria disertasi hal. 302 (faktor Fibonacci = 1
+    hanya bila >= 3 proyeksi jatuh pada tanggal yang sama): ambang "sinyal
+    penuh" memakai n_pairs >= config.CLUSTER_MIN_PAIRS (pasangan swing
+    independen, otomatis menjamin >= 3 proyeksi); cluster di bawah ambang
+    tetap dicatat sebagai kandidat lemah.
+    """
+    date: date                          # pusat cluster (tanggal terpadat)
+    projections: tuple[FibProjection, ...]
+
+    @property
+    def strength(self) -> int:
+        """Jumlah proyeksi anggota cluster."""
+        return len(self.projections)
+
+    @property
+    def n_pairs(self) -> int:
+        """Jumlah pasangan swing (A, B) unik yang menyumbang proyeksi."""
+        return len({(p.pivot_a, p.pivot_b) for p in self.projections})
+
+    @property
+    def representative(self) -> FibProjection:
+        """Proyeksi wakil cluster: terdekat ke pusat, lalu rasio terkecil."""
+        return min(
+            self.projections,
+            key=lambda p: (abs((p.date - self.date).days), p.ratio, p.span_days),
+        )
+
+
+@dataclass(frozen=True)
 class Match:
-    """Satu baris hasil matcher: event astrologi bertemu proyeksi Fibonacci."""
+    """Satu baris hasil matcher: event astrologi bertemu cluster Fibonacci."""
     ticker: str                # kode emiten atau "IHSG"
     match_date: date           # tanggal event astrologi (acuan baris kalender)
     astro: AstroEvent
-    fib: FibProjection
-    day_gap: int               # astro.date - fib.date, hari (-2..+2); positif =
-                               # event astrologi jatuh setelah tanggal fibonacci
+    fib: FibProjection         # proyeksi wakil cluster (basis kolom rasio/swing)
+    day_gap: int               # astro.date - tanggal cluster, hari (-1..+1);
+                               # positif = event astrologi jatuh setelah fibonacci
     confidence: str            # label confidence dari Lampiran A.5-A.9
     notes: str = ""
+    cluster: FibCluster | None = None  # cluster penuh (None = proyeksi tunggal
+                                       # sintetis, mis. pada test lama)
+    tier: str = ""             # "Tinggi"/"Sedang"/"Rendah" sesuai profil
+                               # pasar; "" = pakai fallback signal_tier IDX
 
 
 @dataclass

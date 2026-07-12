@@ -24,20 +24,23 @@ from openpyxl.worksheet.worksheet import Worksheet
 from astronacci import config
 from astronacci.models import Match, TickerQuality
 
-# Header sheet "Kalender" — 9 kolom pertama PERSIS PRD section 8; kolom
-# "Planet cepat" ditambahkan (section 8 mengizinkan penyesuaian) sebagai
-# dasar filter default tampilan planet cepat sesuai PRD section 6.
+# Header sheet "Kalender" — 9 kolom pertama mengikuti PRD section 8; kolom
+# "Cluster Fibonacci", "Planet cepat", dan "Sinyal penuh" ditambahkan
+# (section 8 mengizinkan penyesuaian) sebagai dasar filter default tampilan
+# planet cepat + kriteria Astronacci penuh disertasi (cluster >= 3).
 KALENDER_HEADERS: list[str] = [
     "Emiten",
     "Tanggal match",
     "Jenis event astrology",
     "Orb aktual",
     "Rasio Fibonacci match",
+    "Cluster Fibonacci (jumlah proyeksi)",
     "Swing point basis (A, B)",
     "Jarak hari (astrology vs fibonacci)",
     "Confidence level",
     "Catatan",
     "Planet cepat",
+    "Sinyal penuh (>= 3 pasangan swing)",
 ]
 
 # Header sheet "Cakupan Data". Nilai kolom "Tercakup" = YA / BELUM.
@@ -63,6 +66,27 @@ DISCLAIMER_LINES: list[str] = [
     "di TradingView sebelum mengambil keputusan.",
     "5. Refresh mingguan disarankan karena swing point terbaru bisa berubah "
     "dan menggeser seluruh proyeksi.",
+    "5b. Kriteria 'Sinyal penuh' mengoperasionalkan disertasi hal. 302 "
+    "(faktor Fibonacci = 1 bila >= 3 proyeksi time jatuh pada TANGGAL sama): "
+    "engine mensyaratkan >= 3 pasangan swing INDEPENDEN (dari 6 pivot "
+    "terakhir) dalam satu cluster - otomatis menjamin >= 3 proyeksi, dan "
+    "menutup celah rasio bertetangga satu pasangan yang selalu berdempetan "
+    "pada span pendek. Penggabungan window +-1 hari adalah PILIHAN ENGINE "
+    "(disertasi tidak mendefinisikan penggabungan tanggal). Baris di bawah "
+    "ambang diberi tier Rendah dan disembunyikan filter default - tidak "
+    "dibuang. Toleransi match +-1 hari mengikuti disertasi ('a maximum of "
+    "one day before or after').",
+    "5c. Deteksi aspek memakai 9 planet TANPA Moon (36 pasangan x 5 sudut = "
+    "180 kemungkinan, persis hitungan disertasi hal. 298). Moon dicakup "
+    "kategori moon phase tersendiri, sehingga fase bulan tidak lagi "
+    "terhitung dobel sebagai aspek Sun-Moon.",
+    "5d. XAUUSD memakai profil Gold disertasi (moon phase 54% p=0.0336, "
+    "moon declination 52% p=0.0076, planet aspect 44% p=0.0022); emiten "
+    "IDX memakai profil JCI (moon declination tidak signifikan, tidak "
+    "dipakai). Data XAUUSD = gold futures COMEX (GC=F, proxy spot; "
+    "korelasi spot-futures sangat tinggi per rujukan disertasi); tanggal "
+    "bar mengikuti sesi AS sehingga bisa bergeser 1 hari dari WIB - "
+    "toleransi +-1 hari menyerap sebagian besar pergeseran ini.",
     "6. Catatan riset (Lampiran A.8 PRD): pada tabel ringkasan akhir paper "
     "asli (Table 9 versi Int.J.Econ.Bus.Res. / Table 6 versi Turkish J.), "
     "hasil moon phase & planet aspect Astronacci JCI tertulis 'Not "
@@ -88,14 +112,29 @@ def _fmt_harga(harga: float) -> str:
 
 
 def _fmt_swing_basis(match: Match) -> str:
-    """Susun teks basis swing point, contoh:
-    'A: 2026-05-12 @ 9150 (L) -> B: 2026-06-20 @ 10400 (H)'."""
+    """Susun teks basis swing point proyeksi wakil cluster, contoh:
+    'A: 2026-05-12 @ 9150 (L) -> B: 2026-06-20 @ 10400 (H)'.
+    Bila cluster ditopang lebih dari satu pasangan swing, jumlah pasangan
+    lain dicantumkan."""
     a = match.fib.pivot_a
     b = match.fib.pivot_b
-    return (
+    teks = (
         f"A: {a.date.isoformat()} @ {_fmt_harga(a.price)} ({a.kind})"
         f" -> B: {b.date.isoformat()} @ {_fmt_harga(b.price)} ({b.kind})"
     )
+    if match.cluster is not None and match.cluster.n_pairs > 1:
+        teks += f" (+{match.cluster.n_pairs - 1} pasangan swing lain)"
+    return teks
+
+
+def _cluster_strength(match: Match) -> int:
+    """Jumlah proyeksi cluster match; Match tanpa cluster dihitung 1."""
+    return match.cluster.strength if match.cluster is not None else 1
+
+
+def _cluster_pairs(match: Match) -> int:
+    """Jumlah pasangan swing independen cluster; tanpa cluster dihitung 1."""
+    return match.cluster.n_pairs if match.cluster is not None else 1
 
 
 def _set_lebar_kolom(ws: Worksheet, lebar: list[int]) -> None:
@@ -114,10 +153,11 @@ def _tulis_sheet_kalender(ws: Worksheet, matches: list[Match]) -> None:
     """Isi sheet 'Kalender': header bold, freeze A2, auto filter, data match
     diurutkan (tanggal match naik, lalu emiten).
 
-    Sesuai PRD section 6, tampilan default hanya event planet cepat: baris
-    aspect antar planet lambat murni disembunyikan (hidden) dengan filter
-    "Planet cepat = YA" ter-apply — datanya tetap ada, pengguna tinggal
-    clear filter di Excel untuk melihat semuanya (tidak dibuang).
+    Tampilan default hanya baris presisi: event planet cepat (PRD section 6)
+    DAN sinyal penuh (cluster Fibonacci >= ambang disertasi). Baris lain
+    disembunyikan (hidden) dengan filter "Planet cepat = YA" / "Sinyal
+    penuh = YA" ter-apply — datanya tetap ada, pengguna tinggal clear
+    filter di Excel untuk melihat semuanya (tidak dibuang).
     """
     tebal = Font(bold=True)
     for kol, judul in enumerate(KALENDER_HEADERS, start=1):
@@ -126,6 +166,7 @@ def _tulis_sheet_kalender(ws: Worksheet, matches: list[Match]) -> None:
     lebar = [len(judul) for judul in KALENDER_HEADERS]
 
     ada_baris_lambat = False
+    ada_baris_lemah = False
     if not matches:
         ws.cell(row=2, column=1, value="Tidak ada match pada window ini")
         _perbarui_lebar(lebar, 0, "Tidak ada match pada window ini")
@@ -152,23 +193,33 @@ def _tulis_sheet_kalender(ws: Worksheet, matches: list[Match]) -> None:
             sel_rasio = ws.cell(row=baris, column=5, value=m.fib.ratio)
             sel_rasio.number_format = "0.000"
 
+            kekuatan = _cluster_strength(m)
+            ws.cell(row=baris, column=6, value=kekuatan)
+
             basis = _fmt_swing_basis(m)
-            ws.cell(row=baris, column=6, value=basis)
-            _perbarui_lebar(lebar, 5, basis)
+            ws.cell(row=baris, column=7, value=basis)
+            _perbarui_lebar(lebar, 6, basis)
 
-            ws.cell(row=baris, column=7, value=int(m.day_gap))
+            ws.cell(row=baris, column=8, value=int(m.day_gap))
 
-            ws.cell(row=baris, column=8, value=m.confidence)
-            _perbarui_lebar(lebar, 7, m.confidence)
+            ws.cell(row=baris, column=9, value=m.confidence)
+            _perbarui_lebar(lebar, 8, m.confidence)
 
-            ws.cell(row=baris, column=9, value=m.notes or "")
-            _perbarui_lebar(lebar, 8, m.notes or "")
+            ws.cell(row=baris, column=10, value=m.notes or "")
+            _perbarui_lebar(lebar, 9, m.notes or "")
 
             cepat = any(b in config.FAST_BODIES for b in m.astro.bodies)
-            ws.cell(row=baris, column=10, value="YA" if cepat else "TIDAK")
+            ws.cell(row=baris, column=11, value="YA" if cepat else "TIDAK")
+
+            penuh = _cluster_pairs(m) >= config.CLUSTER_MIN_PAIRS
+            ws.cell(row=baris, column=12, value="YA" if penuh else "TIDAK")
+
             if not cepat:
-                ws.row_dimensions[baris].hidden = True
                 ada_baris_lambat = True
+            if not penuh:
+                ada_baris_lemah = True
+            if not cepat or not penuh:
+                ws.row_dimensions[baris].hidden = True
 
     ws.freeze_panes = "A2"
     baris_akhir = max(ws.max_row, 2)
@@ -176,6 +227,9 @@ def _tulis_sheet_kalender(ws: Worksheet, matches: list[Match]) -> None:
     ws.auto_filter.ref = f"A1:{kolom_akhir}{baris_akhir}"
     if ada_baris_lambat:
         # filter "Planet cepat = YA" ter-apply, konsisten dengan baris hidden
+        ws.auto_filter.add_filter_column(len(KALENDER_HEADERS) - 2, vals=["YA"])
+    if ada_baris_lemah:
+        # filter "Sinyal penuh = YA": hanya baris presisi kriteria disertasi
         ws.auto_filter.add_filter_column(len(KALENDER_HEADERS) - 1, vals=["YA"])
     _set_lebar_kolom(ws, lebar)
 

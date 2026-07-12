@@ -5,11 +5,13 @@ di tanggal sinyal reversal, diwarnai per tier confidence (merah=Tinggi,
 biru=Sedang; tebal=prioritas tinggi), tiap sinyal diberi kotak anotasi
 tanggal + event + rasio Fibonacci + tier. Judul memuat hitung Tinggi/Sedang.
 
-Satu "sinyal" = satu proyeksi Fibonacci yang dikonfirmasi minimal satu event
-astrologi (match). Tier & event representatif ditentukan oleh event
-pengonfirmasi TERDEKAT (selisih hari terkecil, lalu orb terkecil; moon phase
-dianggap orb 0 karena eksak). Karena tiap emiten paling banyak 6 proyeksi
-(satu per rasio), jumlah sinyal per chart <= 6.
+Satu "sinyal" = satu CLUSTER Fibonacci yang dikonfirmasi minimal satu event
+astrologi (match). Hanya sinyal penuh (>= config.CLUSTER_MIN_PAIRS pasangan
+swing independen) yang digambar; kandidat lemah dihitung di judul tapi
+tidak digambar supaya chart tetap presisi. Tier & event representatif:
+pengonfirmasi ber-tier Tinggi terdekat bila ada, selain itu pengonfirmasi
+terdekat (selisih hari terkecil, lalu orb terkecil; event bulan dianggap
+orb 0 karena eksak).
 
 Backend Agg (tanpa display) — aman untuk render massal.
 """
@@ -60,29 +62,37 @@ def _rep_key(m: Match) -> tuple[int, float]:
 
 
 def build_signals(matches: list[Match]) -> list[dict]:
-    """Agregasi match menjadi sinyal per proyeksi Fibonacci.
+    """Agregasi match menjadi sinyal per cluster Fibonacci.
 
-    Return list dict terurut tanggal: {date, tier, ratio, event, prioritas}.
+    Return list dict terurut tanggal:
+    {date, tier, ratio, strength, event, prioritas}. Tier "Rendah" =
+    cluster di bawah ambang disertasi (kandidat lemah).
     """
-    per_fib: dict[int, list[Match]] = {}
+    per_cluster: dict[int, list[Match]] = {}
     for m in matches:
-        per_fib.setdefault(id(m.fib), []).append(m)
+        kunci = id(m.cluster) if m.cluster is not None else id(m.fib)
+        per_cluster.setdefault(kunci, []).append(m)
 
     sinyal: list[dict] = []
-    for grup in per_fib.values():
-        # Tinggi bila proyeksi dikonfirmasi moon phase (kategori terkuat, 64%);
-        # representatif = moon phase terdekat. Selain itu Sedang dgn aspek
-        # pengonfirmasi terdekat (biasanya aspek Moon).
-        moon = [m for m in grup if m.astro.category == "moon_phase"]
-        if moon:
-            rep = min(moon, key=lambda m: abs(m.day_gap))
-        else:
-            rep = min(grup, key=_rep_key)
-        tier = signal_tier(rep.astro.category)
+    for grup in per_cluster.values():
+        # Representatif = pengonfirmasi ber-tier Tinggi terdekat bila ada
+        # (kategori bulan, terkuat di profil pasar masing-masing: moon phase
+        # di IDX/GOLD, moon declination di GOLD); selain itu pengonfirmasi
+        # terdekat apa pun (tier dari matcher sudah sadar-profil-pasar;
+        # fallback signal_tier IDX untuk Match sintetis lama tanpa tier).
+        def _tier(m: Match) -> str:
+            n_ind = m.cluster.n_pairs if m.cluster is not None else 1
+            return m.tier or signal_tier(m.astro.category, n_ind)
+
+        tinggi = [m for m in grup if _tier(m) == "Tinggi"]
+        rep = min(tinggi or grup, key=_rep_key)
+        strength = rep.cluster.strength if rep.cluster is not None else 1
+        tier = _tier(rep)
         sinyal.append({
             "date": rep.match_date,
             "tier": tier,
             "ratio": rep.fib.ratio,
+            "strength": strength,
             "event": rep.astro.name,
             "prioritas": tier == "Tinggi",
         })
@@ -99,8 +109,14 @@ def render_signal_chart(
     horizon_end: date,
     out_path: Path,
 ) -> None:
-    """Gambar chart sinyal reversal Astronacci ke ``out_path``."""
-    sinyal = build_signals(matches)
+    """Gambar chart sinyal reversal Astronacci ke ``out_path``.
+
+    Hanya sinyal penuh (Tinggi/Sedang) yang digambar; kandidat lemah
+    (tier Rendah, cluster di bawah ambang disertasi) dihitung di judul.
+    """
+    semua = build_signals(matches)
+    sinyal = [s for s in semua if s["tier"] != "Rendah"]
+    n_lemah = len(semua) - len(sinyal)
     n_tinggi = sum(1 for s in sinyal if s["tier"] == "Tinggi")
     n_sedang = len(sinyal) - n_tinggi
 
@@ -137,9 +153,10 @@ def render_signal_chart(
         base_mpf_style="yahoo", gridstyle=":", gridcolor="#dddddd",
         rc={"axes.edgecolor": "#cccccc"},
     )
+    mata_uang = "USD" if label.upper() == "XAUUSD" else "IDR"
     kw = dict(
         type="candle", style=style, returnfig=True, figsize=(15, 8),
-        ylabel="Harga (IDR)", datetime_format="%Y-%b-%d", xrotation=15,
+        ylabel=f"Harga ({mata_uang})", datetime_format="%Y-%b-%d", xrotation=15,
         tight_layout=True, warn_too_much_data=10 ** 7,
     )
     if vdates:
@@ -156,7 +173,7 @@ def render_signal_chart(
         y = 0.985 - k * (0.90 / n)
         warna = _WARNA_TINGGI if s["tier"] == "Tinggi" else _WARNA_SEDANG
         teks = (f"{pd.Timestamp(s['date']):%d %b}\n{s['event']}\n"
-                f"fib {s['ratio']:g} | {s['tier']}")
+                f"fib {s['ratio']:g} x{s['strength']} | {s['tier']}")
         ax.annotate(
             teks, xy=(pos, y), xycoords=trans, ha="right", va="top",
             fontsize=7,
@@ -164,9 +181,10 @@ def render_signal_chart(
                       lw=1.3 if s["prioritas"] else 0.9, alpha=0.92),
         )
 
+    info_lemah = f"; {n_lemah} kandidat lemah tak digambar" if n_lemah else ""
     judul = (f"{label} — sinyal reversal Astronacci "
-             f"({n_tinggi} Tinggi / {n_sedang} Sedang)   "
-             f"[merah=Tinggi, biru=Sedang; tebal=prioritas tinggi]")
+             f"({n_tinggi} Tinggi / {n_sedang} Sedang{info_lemah})   "
+             f"[merah=Tinggi, biru=Sedang; tebal=prioritas; xN=cluster fib]")
     ax.set_title(judul, fontsize=11, loc="left")
 
     if not quality.ok:

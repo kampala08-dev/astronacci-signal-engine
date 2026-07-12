@@ -5,6 +5,58 @@ kemungkinan reversal untuk emiten IDX + IHSG, berdasarkan kombinasi kejadian
 astrologi (moon phase, planet aspect) dan Fibonacci time projection, mengikuti
 metodologi disertasi Goeyardi, Hady & Ghozali (2021).
 
+## Mode presisi (kriteria penuh disertasi)
+
+Sejak update presisi 2026-07-12, engine mengikuti tiga kriteria disertasi:
+
+1. **Cluster Fibonacci multi-swing** — operasionalisasi kriteria disertasi
+   hal. 302 (faktor Fibonacci = 1 bila **>= 3 proyeksi time** jatuh pada
+   tanggal yang sama; "less than 3" = 0). Proyeksi dihitung dari SEMUA
+   pasangan pivot di antara 6 pivot terakhir (H-H, L-L, H-L), lalu tanggal
+   berdekatan digabung menjadi cluster. **Ambang "sinyal penuh" = >= 3
+   pasangan swing INDEPENDEN** dalam satu cluster — otomatis menjamin >= 3
+   proyeksi, dan menutup celah rasio bertetangga satu pasangan
+   (0.886/1.0/1.13 selalu berdempetan untuk span <= 11 hari, sehingga
+   hitungan proyeksi mentah bisa terpenuhi trivial oleh satu pengukuran).
+   Penggabungan window ±1 hari adalah **pilihan engine** (disertasi
+   menyebut "tanggal sama" tanpa mendefinisikan penggabungan). Prinsip
+   yang sama dengan Fibonacci confluence: 3+ pengukuran terpisah > 1-2.
+2. **Toleransi match ±1 hari** — disertasi hal. 302: *"a maximum of one day
+   before or after the Astrology factor"* (sebelumnya ±2 hari).
+3. **Aspek 9 planet tanpa Moon** — disertasi hal. 298 menghitung *"180
+   possible planetary aspects"* = C(9,2) pasangan × 5 sudut = 36 × 5; Moon
+   tidak termasuk (dicakup faktor moon phase tersendiri). Ini juga
+   menghapus duplikasi "Sun-Moon conjunction" vs "New moon" dan banjir
+   aspek Moon (~3x/hari) yang dulu memadati kalender.
+
+Baris yang tidak memenuhi kriteria penuh (< 3 pasangan swing independen)
+tetap dicatat dengan tier **Rendah** tapi disembunyikan filter default —
+tidak dibuang (filosofi PRD section 6).
+
+## XAUUSD (emas) — profil pasar kedua disertasi
+
+Sejak 2026-07-12 engine juga menganalisis **XAUUSD** (selalu ikut di samping
+IHSG, tanpa perlu ditambahkan ke watchlist) — emas adalah objek riset kedua
+disertasi, dengan faktor signifikan yang berbeda dari JCI:
+
+| Faktor (Astronacci Gold) | Peluang | p-value | Tier |
+|-|-|-|-|
+| Moon phase | 54% | 0.0336 | Tinggi |
+| Moon declination | 52% | 0.0076 | Tinggi |
+| Planet aspect | 44% | 0.0022 | Sedang |
+
+- **Moon declination** (maks utara / maks selatan / persilangan 0°, "3
+  possible moon declination" disertasi) hanya dipakai untuk profil Gold —
+  tidak signifikan untuk JCI (p=0.4386) sehingga emiten IDX tidak
+  mencocokkannya.
+- Data: **GC=F** (gold futures COMEX) sebagai proxy XAUUSD — disertasi juga
+  memakai harga gold futures, `XAUUSD=X` sudah tidak tersedia di yfinance,
+  dan spot vs futures berkorelasi sangat tinggi (rujukan disertasi). Tanggal
+  bar mengikuti sesi AS sehingga bisa bergeser 1 hari dari WIB; toleransi
+  ±1 hari menyerap sebagian besar pergeseran ini.
+- Profil per pasar diatur di `config.MARKET_PROFILES` (`market_for(label)`:
+  XAUUSD → GOLD, lainnya → IDX).
+
 ## Instalasi
 
 ```
@@ -52,16 +104,19 @@ Fibonacci berubah kalau swing point baru terbentuk.
 Tiap chart "sinyal reversal Astronacci": candlestick harian + garis vertikal di
 tanggal kemungkinan reversal.
 
-- **Merah = Tinggi** (dikonfirmasi *moon phase*, 64% reversal JCI), **biru =
-  Sedang** (hanya *planet aspect*, 53%); garis tebal = prioritas tinggi.
-- Kotak anotasi = tanggal, event astrologi, rasio Fibonacci, dan tier.
-- Judul memuat hitung `N Tinggi / M Sedang`. Satu sinyal = satu proyeksi
-  Fibonacci yang dikonfirmasi minimal satu event astrologi (≤ 6 per emiten).
+- **Merah = Tinggi** (dikonfirmasi kategori bulan: *moon phase* — 64% JCI /
+  54% Gold — atau *moon declination* 52% khusus XAUUSD), **biru = Sedang**
+  (hanya *planet aspect*: 53% JCI / 44% Gold); garis tebal = prioritas.
+- Kotak anotasi = tanggal, event astrologi, rasio Fibonacci wakil cluster +
+  `xN` (N = jumlah proyeksi dalam cluster), dan tier.
+- Judul memuat hitung `N Tinggi / M Sedang`. Satu sinyal = satu **cluster**
+  Fibonacci (>= 3 pasangan swing independen) yang dikonfirmasi minimal satu
+  event astrologi; kandidat lemah tidak digambar, hanya dihitung di judul.
 
 ## Watchlist
 
 `watchlist.txt` berisi kode emiten (tanpa `.JK`, otomatis ditambahkan).
-IHSG (`^JKSE`) selalu ikut otomatis. Saat ini berisi **255 emiten** watchlist
+IHSG (`^JKSE`) dan XAUUSD (`GC=F`) selalu ikut otomatis. Saat ini berisi **255 emiten** watchlist
 bandarmology + big bank (BBCA, BMRI, BBRI, BBNI, BNLI, MEGA). Setelah
 menambah emiten baru, jalankan dulu `python test_yfinance_idx.py
 watchlist.txt` untuk memvalidasi ketersediaan datanya (langkah wajib PRD
@@ -76,8 +131,8 @@ astronacci/
   data.py      harga yfinance + cek kualitas data (PRD 5.1, 7)
   zigzag.py    pivot swing high/low (PRD 5.1)
   astro.py     kalender astrologi Skyfield/DE421, geocentric (PRD 5.2)
-  fibtime.py   Fibonacci time projection dua-titik-swing (PRD 5.3)
-  matcher.py   pencocokan ±2 hari + confidence tier (PRD 5.4)
+  fibtime.py   Fibonacci time projection multi-swing + cluster (PRD 5.3)
+  matcher.py   pencocokan ±1 hari vs cluster + confidence tier (PRD 5.4)
   report.py    penulisan Excel (PRD 5.5, section 8)
   charts.py    render chart PNG "sinyal reversal Astronacci" (mplfinance)
 analyze_watchlist.py   CLI: analisis penuh + chart per emiten + kalender
@@ -91,18 +146,23 @@ output/                hasil kalender Excel
 
 ## Cara membaca kalender
 
-- 9 kolom pertama persis PRD section 8, plus kolom **Planet cepat**: baris
-  aspect antar planet lambat murni (mis. Jupiter-Saturn) disembunyikan
-  dengan filter "Planet cepat = YA" ter-apply — clear filter di Excel untuk
-  melihat semuanya (datanya tidak dibuang, sesuai PRD section 6).
-- **Jarak hari** = tanggal astrologi minus tanggal Fibonacci; positif
-  berarti event astrologi jatuh setelah tanggal proyeksi Fibonacci.
+- 9 kolom mengikuti PRD section 8, plus kolom **Cluster Fibonacci** (jumlah
+  proyeksi dalam cluster), **Planet cepat**, dan **Sinyal penuh** (YA bila
+  cluster ditopang >= 3 pasangan swing independen — operasionalisasi
+  kriteria >= 3 proyeksi disertasi). Baris aspect antar planet lambat murni
+  (mis. Jupiter-Saturn) ATAU baris di bawah ambang cluster disembunyikan
+  dengan filter "Planet cepat = YA" + "Sinyal penuh = YA" ter-apply — clear
+  filter di Excel untuk melihat semuanya (datanya tidak dibuang, sesuai PRD
+  section 6).
+- **Jarak hari** = tanggal astrologi minus tanggal pusat cluster Fibonacci;
+  positif berarti event astrologi jatuh setelah tanggal cluster.
 - **Orb aktual** = deviasi minimum dari sudut exact pada puncak event:
   0.00 berarti aspek melewati titik exact; nilai > 0 berarti near-miss
   (mendekat lalu menjauh, misal karena retrograde station).
 - Catatan "Moon phase juga match di window sama" pada baris aspect =
   kombinasi dua kategori signifikan disertasi di satu window proyeksi
-  (moon phase adalah kategori terkuat, 64% reversal JCI).
+  (moon phase adalah kategori terkuat di kedua pasar; persen di catatan
+  mengikuti profil pasar baris itu: 64% JCI / 54% Gold).
 - Baris bertanggal sebelum hari ini bisa muncul kalau proyeksi Fibonacci-nya
   jatuh hari ini/besok (window reversal mengangkangi hari ini) — diberi
   keterangan di kolom Catatan, tidak dibuang.
@@ -116,10 +176,13 @@ output/                hasil kalender Excel
   arah** (bullish/bearish), hanya kemungkinan tanggal reversal.
 - Rumus Fibonacci time projection adalah **rekonstruksi** dari praktik
   standar industri (Lampiran B PRD), bukan replikasi eksak disertasi. Di
-  disertasi, Fibonacci hanya variabel biner (proyeksi ">3 atau tidak") untuk
-  uji chi-square — tanpa rumus, titik swing, satuan waktu, atau daftar rasio.
-  Metode dua-titik-swing dan rasio 0.618/0.886/1.0/1.13/1.618/2.618 (0.886 &
-  1.13 dari harmonic pattern) adalah pilihan engine, bukan turunan paper.
+  disertasi, Fibonacci hanya variabel biner (">= 3 proyeksi atau tidak")
+  untuk uji chi-square — tanpa rumus, titik swing, satuan waktu, atau daftar
+  rasio. Engine mereplikasi kriteria binernya lewat cluster multi-swing
+  (>= 3 proyeksi dari pasangan 6 pivot terakhir dalam window ±1 hari), tapi
+  metode proyeksi per pasangan dan rasio 0.618/0.886/1.0/1.13/1.618/2.618
+  (0.886 & 1.13 dari harmonic pattern) tetap pilihan engine, bukan turunan
+  paper.
 - **Orb ±1°** (`config.ORB_DEG`) juga **pilihan engine** — disertasi tidak
   menetapkan nilai orb untuk deteksi aspek, hanya sudut exact (0/60/90/120/180°).
 - Sekitar **30% kasus** kejadian harga besar terjadi signifikan sebelum/
